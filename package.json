@@ -3,7 +3,9 @@
   "private": true,
   "version": "1.1.1",
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "tsx server.ts",
     "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
@@ -20,7 +22,7 @@
     "lucide-react": "^0.546.0",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
-    "vite": "^6.2.3",
+    "vite": "^8.4.0",
     "express": "^4.21.2",
     "dotenv": "^17.2.3",
     "motion": "^12.23.24"
