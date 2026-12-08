@@ -17,7 +17,7 @@
     "test:coverage": "c8 --check-coverage --lines 90 --functions 90 --branches 80 --include src/security.ts --reporter=text --reporter=lcov tsx --test tests/security.test.ts"
   },
   "dependencies": {
-    "@google/genai": "^2.4.0",
+    "@google/genai": "^3.7.0",
     "@tailwindcss/vite": "^4.1.14",
     "@vitejs/plugin-react": "^6.3.0",
     "lucide-react": "^0.546.0",
