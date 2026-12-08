@@ -26,7 +26,7 @@
     "vite": "^8.4.0",
     "express": "^4.21.2",
     "dotenv": "^18.0.10",
-    "motion": "^14.14.0"
+    "motion": "^15.0.1"
   },
   "devDependencies": {
     "@types/express": "^5.0.0",
