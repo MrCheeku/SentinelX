@@ -13,8 +13,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test tests/security.test.ts",
-    "test:coverage": "c8 --check-coverage --lines 90 --functions 90 --branches 80 --include src/security.ts --reporter=text --reporter=lcov tsx --test tests/security.test.ts"
+    "test": "tsx --test tests/security.test.ts tests/rateLimit.test.ts",
+    "test:coverage": "c8 --check-coverage --lines 90 --functions 90 --branches 80 --include src/security.ts --include src/rateLimit.ts --reporter=text --reporter=lcov tsx --test tests/security.test.ts tests/rateLimit.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
