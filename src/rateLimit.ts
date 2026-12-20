@@ -16,6 +16,8 @@ type WindowState = {
  */
 export class InMemoryRateLimiter {
   private readonly windows = new Map<string, WindowState>();
+  // Earliest tracked expiry: avoid scanning the whole map on every rejected key.
+  private nextCleanupAt = Number.POSITIVE_INFINITY;
 
   constructor(
     private readonly limit: number,
@@ -65,12 +67,20 @@ export class InMemoryRateLimiter {
       };
     }
 
-    if (this.windows.size >= this.maxKeys) {
+    // Only sweep when the earliest tracked window could have expired. Under
+    // key churn, a saturated table therefore rejects quickly instead of doing
+    // an O(maxKeys) scan for every new client key.
+    if (this.windows.size >= this.maxKeys && nowMs >= this.nextCleanupAt) {
+      let nextExpiry = Number.POSITIVE_INFINITY;
       for (const [trackedKey, state] of this.windows) {
-        if (nowMs - state.startedAt >= this.windowMs) {
+        const expiresAt = state.startedAt + this.windowMs;
+        if (expiresAt <= nowMs) {
           this.windows.delete(trackedKey);
+        } else if (expiresAt < nextExpiry) {
+          nextExpiry = expiresAt;
         }
       }
+      this.nextCleanupAt = nextExpiry;
     }
 
     // Fail closed rather than growing the map without a bound under key churn.
@@ -84,6 +94,10 @@ export class InMemoryRateLimiter {
     }
 
     this.windows.set(key, { startedAt: nowMs, count: 1 });
+    this.nextCleanupAt = Math.min(
+      this.nextCleanupAt,
+      nowMs + this.windowMs,
+    );
     return {
       allowed: true,
       limit: this.limit,
