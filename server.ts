@@ -2,7 +2,7 @@ import express from 'express';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import { createServer as createViteServer } from 'vite';
-import { privacySafe } from './src/security';
+import { isSanitizedSecurityMetadata, privacySafe } from './src/security';
 
 dotenv.config();
 
@@ -70,7 +70,9 @@ app.post('/api/ai/health', async (_req, res) => {
 
 app.post('/api/security/analyze', async (req, res) => {
   const metadata = req.body?.metadata;
-  if (!metadata) return res.status(400).json({ error: 'Missing security metadata' });
+  if (!isSanitizedSecurityMetadata(metadata)) {
+    return res.status(400).json({ error: 'Security metadata must contain only valid aggregate counts and risk categories.' });
+  }
   if (!privacySafe(metadata)) return res.status(400).json({ error: 'Security payload rejected: secret-bearing data is not allowed.' });
 
   try {
@@ -95,6 +97,9 @@ app.post('/api/security/chat', async (req, res) => {
   if (typeof message !== 'string' || !message.trim()) return res.status(400).json({ error: 'Missing user message' });
   if (message.length > 1200) return res.status(413).json({ error: 'Message is too long.' });
   if (!privacySafe(message)) return res.status(400).json({ error: 'Potential secret-bearing text was blocked.' });
+  if (sanitizedContext != null && !isSanitizedSecurityMetadata(sanitizedContext)) {
+    return res.status(400).json({ error: 'Context must contain only sanitized aggregate security metadata.' });
+  }
   if (!privacySafe(sanitizedContext || {})) return res.status(400).json({ error: 'Secret-bearing context is prohibited.' });
 
   try {
