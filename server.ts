@@ -2,7 +2,8 @@ import express from 'express';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import { createServer as createViteServer } from 'vite';
-import { privacySafe } from './src/security';
+import { isSanitizedSecurityMetadata, privacySafe } from './src/security';
+import { InMemoryRateLimiter } from './src/rateLimit';
 
 dotenv.config();
 
@@ -10,6 +11,31 @@ const app = express();
 const PORT = Number(process.env.PORT || 3000);
 const MAX_JSON_BYTES = '256kb';
 app.use(express.json({ limit: MAX_JSON_BYTES }));
+
+const aiRequestLimiter = new InMemoryRateLimiter(20, 60_000);
+
+function enforceAiRateLimit(
+  req: express.Request,
+  res: express.Response,
+): boolean {
+  // Express does not trust forwarded IP headers unless trust proxy is configured.
+  // Configure only the known proxy hop count when deploying behind a reverse proxy.
+  const clientKey = req.ip || req.socket.remoteAddress || "unknown";
+  const result = aiRequestLimiter.consume(clientKey);
+  res.setHeader("RateLimit-Limit", String(result.limit));
+  res.setHeader("RateLimit-Remaining", String(result.remaining));
+
+  if (!result.allowed) {
+    res.setHeader("Retry-After", String(result.retryAfterSeconds));
+    res.status(429).json({
+      error: "Too many AI requests. Please try again later.",
+      retryAfterSeconds: result.retryAfterSeconds,
+    });
+    return false;
+  }
+  return true;
+}
+
 
 async function nebius(messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>) {
   const key = process.env.NEBIUS_API_KEY?.trim();
@@ -56,7 +82,8 @@ app.get('/api/health', (_req, res) =>
   res.json({ status: 'ok', service: 'SENTINELX Backend', provider: 'Nebius Token Factory', privacyBoundary: true }),
 );
 
-app.post('/api/ai/health', async (_req, res) => {
+app.post('/api/ai/health', async (req, res) => {
+  if (!enforceAiRateLimit(req, res)) return;
   try {
     const out = await nebius([
       { role: 'system', content: 'Reply with OK only.' },
@@ -69,8 +96,11 @@ app.post('/api/ai/health', async (_req, res) => {
 });
 
 app.post('/api/security/analyze', async (req, res) => {
+  if (!enforceAiRateLimit(req, res)) return;
   const metadata = req.body?.metadata;
-  if (!metadata) return res.status(400).json({ error: 'Missing security metadata' });
+  if (!isSanitizedSecurityMetadata(metadata)) {
+    return res.status(400).json({ error: 'Security metadata must contain only valid aggregate counts and risk categories.' });
+  }
   if (!privacySafe(metadata)) return res.status(400).json({ error: 'Security payload rejected: secret-bearing data is not allowed.' });
 
   try {
@@ -91,10 +121,14 @@ app.post('/api/security/analyze', async (req, res) => {
 });
 
 app.post('/api/security/chat', async (req, res) => {
+  if (!enforceAiRateLimit(req, res)) return;
   const { message, sanitizedContext } = req.body || {};
   if (typeof message !== 'string' || !message.trim()) return res.status(400).json({ error: 'Missing user message' });
   if (message.length > 1200) return res.status(413).json({ error: 'Message is too long.' });
   if (!privacySafe(message)) return res.status(400).json({ error: 'Potential secret-bearing text was blocked.' });
+  if (sanitizedContext != null && !isSanitizedSecurityMetadata(sanitizedContext)) {
+    return res.status(400).json({ error: 'Context must contain only sanitized aggregate security metadata.' });
+  }
   if (!privacySafe(sanitizedContext || {})) return res.status(400).json({ error: 'Secret-bearing context is prohibited.' });
 
   try {

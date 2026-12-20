@@ -68,6 +68,70 @@ export function privacySafe(value: unknown): boolean {
   return value != null && !containsSensitiveInput(value);
 }
 
+export type SanitizedSecurityMetadata = {
+  securityScore: number;
+  totalCredentials: number;
+  weakCount: number;
+  reusedCount: number;
+  staleCredentialCount: number;
+  riskCategories: string[];
+};
+
+function isNonNegativeSafeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+/**
+ * Accept only the aggregate fields emitted by buildSanitizedMetadata.
+ * This prevents arbitrary properties or prompt text from entering AI context.
+ */
+export function isSanitizedSecurityMetadata(value: unknown): value is SanitizedSecurityMetadata {
+  if (value == null || typeof value !== 'object' || Array.isArray(value)) return false;
+
+  const metadata = value as Record<string, unknown>;
+  const requiredKeys = [
+    'securityScore',
+    'totalCredentials',
+    'weakCount',
+    'reusedCount',
+    'staleCredentialCount',
+    'riskCategories',
+  ];
+  const keys = Object.keys(metadata);
+  if (keys.length !== requiredKeys.length || !requiredKeys.every((key) => Object.hasOwn(metadata, key))) {
+    return false;
+  }
+
+  const { securityScore, totalCredentials, weakCount, reusedCount, staleCredentialCount, riskCategories } = metadata;
+  if (!isNonNegativeSafeInteger(securityScore) || securityScore > 100) return false;
+  if (
+    !isNonNegativeSafeInteger(totalCredentials)
+    || !isNonNegativeSafeInteger(weakCount)
+    || !isNonNegativeSafeInteger(reusedCount)
+    || !isNonNegativeSafeInteger(staleCredentialCount)
+  ) {
+    return false;
+  }
+
+  if (
+    weakCount > totalCredentials
+    || staleCredentialCount > totalCredentials
+    || reusedCount > Math.floor(totalCredentials / 2)
+  ) {
+    return false;
+  }
+
+  const expectedCategories: string[] = [];
+  if (weakCount > 0) expectedCategories.push('weak_passwords');
+  if (reusedCount > 0) expectedCategories.push('password_reuse');
+  if (staleCredentialCount > 0) expectedCategories.push('stale_credentials');
+
+  if (!Array.isArray(riskCategories) || riskCategories.length !== expectedCategories.length) {
+    return false;
+  }
+  return riskCategories.every((category, index) => category === expectedCategories[index]);
+}
+
 export function scoreFor(items: Credential[], nowMs = Date.now()): SecurityMetrics {
   let score = 100;
   const weak = items.filter(
