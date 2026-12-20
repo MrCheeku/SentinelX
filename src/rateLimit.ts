@@ -33,7 +33,7 @@ export class InMemoryRateLimiter {
     }
   }
 
-  consume(key: string, nowMs = Date.now()): RateLimitResult {
+  consume(key: string, nowMs = performance.now()): RateLimitResult {
     if (typeof key !== "string" || !key.trim()) {
       throw new TypeError("Rate-limit key must be a non-empty string.");
     }
