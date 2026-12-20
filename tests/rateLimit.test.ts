@@ -47,3 +47,14 @@ test('rejects invalid constructor arguments and client keys', () => {
   assert.throws(() => limiter.consume('client-a', Number.NaN), RangeError);
   assert.throws(() => limiter.consume('client-a', -1), RangeError);
 });
+
+test('uses the runtime monotonic clock when no timestamp is supplied', () => {
+  const limiter = new InMemoryRateLimiter(1, 60_000);
+  const first = limiter.consume('default-clock-client');
+  const second = limiter.consume('default-clock-client');
+
+  assert.equal(first.allowed, true);
+  assert.equal(second.allowed, false);
+  assert.ok(second.retryAfterSeconds > 0);
+});
+
