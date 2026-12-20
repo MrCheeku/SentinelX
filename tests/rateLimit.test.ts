@@ -37,6 +37,20 @@ test('bounds the number of tracked keys and prunes expired windows', () => {
   assert.equal(limiter.consume('client-b', 2_000).allowed, true);
 });
 
+test('rejects new keys without waiting for the earliest full-table expiry', () => {
+  const limiter = new InMemoryRateLimiter(1, 1_000, 2);
+  assert.equal(limiter.consume('client-a', 0).allowed, true);
+  assert.equal(limiter.consume('client-b', 100).allowed, true);
+
+  // Both entries are still active, so a third key must fail closed.
+  assert.equal(limiter.consume('client-c', 999).allowed, false);
+
+  // The first entry expires exactly at 1,000 ms and can be reclaimed.
+  assert.equal(limiter.consume('client-c', 1_000).allowed, true);
+  assert.equal(limiter.consume('client-d', 1_099).allowed, false);
+  assert.equal(limiter.consume('client-d', 1_100).allowed, true);
+});
+
 test('rejects invalid constructor arguments and client keys', () => {
   assert.throws(() => new InMemoryRateLimiter(0, 1_000), RangeError);
   assert.throws(() => new InMemoryRateLimiter(1, 0), RangeError);
@@ -57,4 +71,3 @@ test('uses the runtime monotonic clock when no timestamp is supplied', () => {
   assert.equal(second.allowed, false);
   assert.ok(second.retryAfterSeconds > 0);
 });
-
